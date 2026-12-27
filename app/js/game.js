@@ -2,7 +2,7 @@
 import { Chess } from './vendor/chess.js'; import { S, save, touchDay } from './store.js'; import { Native } from './native.js'; import { play } from './sound.js';
 import { $, $$, el, ic, act, screen, go, swapTo, leaveTo, back, sheet, closeSheet, toast, ask, stars } from './ui.js';
 import { OPP, RANKS, CAMP_ELO, oppIndex, ACH, ENDGAMES } from './data.js'; import { Board } from './board.js'; import { bot, ana, nets, bootEngines } from './engine.js';
-import { think } from './brain.js'; import { toEval, finalEval, classify, explain, hintText, moveAcc, xray, passed, isThreat } from './coach.js'; import { ptSan, VAL, PT, oPeca, uci, mv, pct, esc } from './san.js'; import { openingName } from './openings.js';
+import { think } from './brain.js'; import { toEval, finalEval, classify, explain, hintText, moveAcc, xray, passed, isThreat } from './coach.js'; import { ptSan, VAL, PT, oPeca, uci, mv, pct, esc } from './san.js'; import { openingName } from './openings.js'; import { say, greet, again } from './falas.js'; import { momCard, momHTML } from './momento.js';
 
 export const eloOf = c => c.elo ?? (OPP[c.opp]?.adaptive ? S.rating : OPP[c.opp]?.fixed ?? 1000);
 export const TCS = [['Sem relógio', null], ['3+2', [180, 2]], ['5+3', [300, 3]], ['10+5', [600, 5]], ['15+10', [900, 10]], ['30+0', [1800, 0]]];
@@ -16,7 +16,7 @@ screen('game', params => {
   const L = params.resume ? S.live : null, cfg = L ? L.cfg : params.cfg, o = OPP[cfg.opp], local = cfg.mode === 'local', end = cfg.mode === 'end', me = local ? 'w' : cfg.color, foe = me === 'w' ? 'b' : 'w';
   const elo = eloOf(cfg), g = new Chess(cfg.fen), start = g.fen(); (L?.moves || []).forEach(u => g.move(mv(u)));
   const clk = L?.clocks || (cfg.tc ? { w: cfg.tc[0], b: cfg.tc[0] } : null), helps = L?.helps || { undo: 0, hint: 0 };
-  let over = false, view = null, tok = null, pre = null, evs = {}, hintLvl = 0, gone = false, lastSay = -9, bubT = 0, tick = 0, tPrev = 0, busy = false; const jobs = {};
+  let over = false, view = null, tok = null, pre = null, evs = {}, hintLvl = 0, gone = false, lastSay = -9, seenOp = false, bubT = 0, tick = 0, tPrev = 0, busy = false; const jobs = {};
   const own = !!onEnd[cfg.mode], cap = cfg.helps || { undo: 3, hint: 3 }, limited = cfg.mode === 'camp' || own, left = k => cap[k] - helps[k];
   const root = el(`<section class="game ${local ? 'local' : ''} ${S.set.zen ? 'zen' : ''}">
     <div class="foe" ${o ? `style="--wall:var(--w-${cfg.opp})"` : ''}>${o ? `<img class="por" src="assets/opp/${cfg.opp}.webp" alt="">` : ''}
@@ -82,11 +82,13 @@ screen('game', params => {
     const now = await track(n), l = await ana.analyse(f, { depth: 11, nodes: 70000 }); if (!now || !l || gone || over || view !== null || g.history().length !== n || hintLvl) return; if (!isThreat(f, l[0], now)) return none(); board.arrows([[l[0].uci.slice(0, 2), l[0].uci.slice(2, 4), 'brick']]);
   }
   function afterBot(m) {
-    busy = false; if (g.isCheck()) talk('check', .6); else if (m.captured && VAL[m.captured] >= 3) talk('capture', .55); else judge(g.history().length - 1);
+    busy = false; if (g.isCheck()) talk('check', .6); else if (m.captured && VAL[m.captured] >= 3) talk('capture', .55); else if (!repeats()) judge(g.history().length - 1);
     if (pre) { const [f, t] = pre; pre = null; board.marks.pre = null; const c = g.moves({ square: f, verbose: true }).find(x => x.to === t); if (c) setTimeout(() => { if (myTurn()) userMove(f, t, false, c.promotion ? 'q' : undefined); }, 60); else board.render(); }
   }
+  // Se voltaste à mesma abertura da última vez, ele repara (uma vez por partida).
+  function repeats() { const n = g.history().length; if (seenOp || cfg.fen || end || n < 6 || n > 12) return false; const t = again(cfg.opp, me, openingName(g)); if (!t) return false; seenOp = true; talk('abertura', 1, t); return true; }
   async function judge(n) { if (end) return; const [a, b] = await Promise.all([track(n - 1), track(n)]); if (!a || !b || gone || over) return; const p = x => me === 'w' ? x.w : 1 - x.w, loss = p(a) - p(b), m = g.history({ verbose: true })[n - 1]; if (!m) return; if (loss > .2) talk('blunder', .7); else if (loss < .02 && a.gap > .15) talk('good', .75); else if (m.captured && VAL[m.captured] >= 3) talk('hurt', .5); }
-  function talk(k, p = 1) { if (!o || end || !S.set.talk || S.set.zen || Math.random() > p) return; const n = g.history().length; if (k in { check: 1, capture: 1, hurt: 1, blunder: 1, good: 1 } && n - lastSay < 5) return; lastSay = n; const a = o.say[k], b = $('.bub', root); b.textContent = a[Math.random() * a.length | 0]; b.hidden = false; b.classList.remove('in'); void b.offsetWidth; b.classList.add('in'); clearTimeout(bubT); bubT = setTimeout(() => { b.hidden = true; }, 3800); }
+  function talk(k, p = 1, txt) { if (!o || end || !S.set.talk || S.set.zen || Math.random() > p) return; const n = g.history().length; if (k in { check: 1, capture: 1, hurt: 1, blunder: 1, good: 1 } && n - lastSay < 5) return; lastSay = n; const b = $('.bub', root); b.textContent = txt || (k === 'intro' ? greet(cfg.opp) : say(cfg.opp, k)); b.hidden = false; b.classList.remove('in'); void b.offsetWidth; b.classList.add('in'); clearTimeout(bubT); bubT = setTimeout(() => { b.hidden = true; }, k === 'intro' || txt ? 5200 : 3800); }
 
   /* ---------- análise contínua ---------- */
   const fens = () => [start, ...g.history({ verbose: true }).map(m => m.after)];
@@ -135,19 +137,19 @@ screen('game', params => {
     if (!local) { if (!own) S.wins = score === 1 ? S.wins + 1 : 0; if (!helped && cfg.opp !== 'maquina' && !own) { const ex = 1 / (1 + 10 ** ((elo - S.rating) / 400)); d = Math.round((S.rated < 15 ? 48 : S.rated < 40 ? 28 : 18) * (score - ex)); S.rating = Math.max(100, S.rating + d); S.rated++; S.ratingHist.push([Date.now(), S.rating]); if (S.ratingHist.length > 400) S.ratingHist.shift(); } rec.d = d; }
     let star = null, newStar = [], unl = null; const cam = cfg.mode === 'camp' && score === 1; const special = cfg.mode === 'camp' ? RANKS.flatMap(x => x.opp).find(x => x[0] === cfg.opp)[1] : null;
     if (cam) { star = [1, helped ? 0 : 1, special.needAcc ? null : special.f(r) ? 1 : 0]; }
-    save(); setTimeout(() => { if (gone) return; if (own) return onEnd[cfg.mode]({ score, f, cfg, fen: g.fen(), promoted: r.promoted, moves: r.fullMoves, rec, evs, leave }); result(); }, f.mate ? 1700 : 700);
+    save(); setTimeout(() => { if (gone) return; if (own) return onEnd[cfg.mode]({ score, f, cfg, fen: g.fen(), promoted: r.promoted, moves: r.fullMoves, rec, evs, accP, leave }); result(); }, f.mate ? 1700 : 700);
     // Precisão: completa as avaliações que faltem.
     const accP = local ? Promise.resolve(null) : (async () => { for (let i = 0; i <= hv.length; i++) await track(i); const a = grade(hv); rec.acc = a.acc; rec.x = xray(hv, evs, me); rec.op = cfg.fen ? '' : openingName(g); save(); return a; })();
     function commit() { const old = S.camp.stars[cfg.opp] || [0, 0, 0], was = done(cfg.opp); S.camp.stars[cfg.opp] = old.map((v, i) => v || star[i] || 0); const rk = RANKS.find(x => x.opp.some(q => q[0] === cfg.opp)); if (!was && rk.opp[1][0] === cfg.opp) unl = rk.unlock; if (S.camp.stars.duque?.[0] || S.camp.stars.valerio?.[0]) ach('rank5'); if (S.camp.stars.rei?.[0]) ach('rank8'); if (Object.values(S.camp.stars).flat().filter(Boolean).length === 36) ach('stars36'); save(); }
     function result() {
-      const first = cam && !done(cfg.opp); if (cam) commit(); const T = local ? (f.r === 1 ? 'Ganham as brancas' : f.r === 0 ? 'Ganham as pretas' : 'Empate') : score === 1 ? 'Vitória' : score === .5 ? 'Empate' : 'Derrota';
+      if (cam) commit(); const label = cam ? 'Continuar' : local ? 'Nova partida' : score === 1 ? 'Outra vez' : 'Desforra', again = () => { closeSheet(true); if (cam) return swapTo('camp', { from: cfg.opp }); swapTo('game', { cfg: { ...cfg, color: local ? 'w' : cfg.rnd ? cfg.color : cfg.mode === 'camp' ? cfg.color : foe } }); }; const T = local ? (f.r === 1 ? 'Ganham as brancas' : f.r === 0 ? 'Ganham as pretas' : 'Empate') : score === 1 ? 'Vitória' : score === .5 ? 'Empate' : 'Derrota';
       const s = sheet(`<div class="res ${local ? '' : score === 1 ? 'win' : score === 0 ? 'lose' : ''}"><h2>${T}</h2><p class="mut">${f.why}${local ? '' : ` · ${Math.ceil(hv.length / 2)} ${hv.length > 2 ? 'lances' : 'lance'}`}</p>
         ${cam ? `<div class="big">${stars(star)}</div><ul class="obj"><li class="on">Vence ${esc(o.name)}</li><li class="${star[1] ? 'on' : ''}">Sem voltar atrás nem dicas</li><li class="${star[2] ? 'on' : star[2] === null ? 'wait' : ''}">${special.t}</li></ul>` : ''}
         ${local ? '' : `<div class="duo"><div><b class="ac">…</b><span>A tua precisão</span></div><div><b class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${helped ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d)}</b><span>${helped ? 'Com ajuda, não conta para o rating' : 'Rating: ' + S.rating}</span></div></div>`}
-        <div class="unl"></div><div class="row"><button class="btn ghost" data-a="rev">${ic('chart')} Rever</button><button class="btn" data-a="again">${cam && first ? 'Continuar' : local ? 'Nova partida' : score === 1 && !cam ? 'Outra vez' : cam ? 'Continuar' : 'Desforra'}</button></div><button class="lnk" data-a="leave">Sair</button></div>`, { lock: true, cls: 'resw' });
+        <div class="unl"></div>${local ? '' : momHTML}<div class="row"><button class="btn ghost" data-a="rev">${ic('chart')} Rever</button><button class="btn" data-a="again">${label}</button></div><button class="lnk" data-a="leave">Sair</button></div>`, { lock: true, cls: 'resw' });
       if (unl) $('.unl', s).innerHTML = `<p class="gift">Desbloqueaste ${unl[0] === 'board' ? 'um tabuleiro novo' : 'peças novas'}. Experimenta em Perfil.</p>`;
       if (cam) $$('.big svg', s).forEach((x, i) => { if (star[i]) setTimeout(() => { x.classList.add('pop'); play('star'); Native.haptic('move'); }, 350 + i * 260); });
-      act(s, { rev: () => { closeSheet(true); swapTo('review', { game: rec, evs }); }, leave, again: () => { closeSheet(true); if (cam) return swapTo('camp', { from: cfg.opp }); swapTo('game', { cfg: { ...cfg, color: local ? 'w' : cfg.rnd ? cfg.color : cfg.mode === 'camp' ? cfg.color : foe } }); } });
+      act(s, { rev: () => { closeSheet(true); swapTo('review', { game: rec, evs }); }, leave, again }); if (!local) momCard(s, rec, evs, accP, { label, next: again, leave });
       accP.then(a => { if (!a) return; r.acc = a.acc; const q = $('.ac', s); if (q) q.textContent = a.acc + '%'; if (cam && star[2] === null) { star[2] = special.f(r) ? 1 : 0; commit(); const li = $('.obj .wait', s); if (li) { li.className = star[2] ? 'on' : ''; if (star[2]) { const x = $$('.big svg', s)[2]; x.classList.add('on', 'pop'); play('star'); } } } trophies(a); save(); });
     }
     function trophies(a) { if (score !== 1) { if (cfg.opp === 'maquina' && hv.length >= 80) ach('machine'); return; } ach('first'); if (f.mate && r.fullMoves <= 20) ach('mate20'); if (r.promoted) ach('promo'); if (r.under) ach('under'); if (a.acc >= 90 && r.fullMoves >= 20) ach('acc90'); if (!a.bl && r.fullMoves >= 20) ach('clean'); if (a.low < .1) ach('comeback'); if (elo >= S.rating - d + 200) ach('giant'); if (S.wins >= 5) ach('streak5'); if (S.days.streak >= 7) ach('daily7'); }

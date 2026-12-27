@@ -3,6 +3,7 @@ import { Native } from './native.js'; import { esc } from './san.js';
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const P = {
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.500"/>', ring: '<circle cx="12" cy="12" r="9"/>',
   home: '<path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z"/>', camp: '<path d="M6 21V4m0 1h11l-2.5 3.5L17 12H6"/>', puz: '<path d="M10 4a2 2 0 1 1 4 0v2h5v5h-2a2 2 0 1 0 0 4h2v5h-5v-2a2 2 0 1 0-4 0v2H5v-5h2a2 2 0 1 0 0-4H5V6h5z"/>',
   train: '<path d="M3 9l9-4 9 4-9 4zM7 11v5c2.5 2.3 7.5 2.3 10 0v-5M21 9v6"/>', me: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-4 3.4-6 7-6s6.4 2 7 6"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', undo: '<path d="M9 7 4.5 11.5 9 16M5 11.500h9a5 5 0 0 1 0 10h-3" transform="translate(0 -2.5)"/>', hint: '<path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.6 10.800c.9.7 1.1 1.4 1.1 2.200h5c0-.8.2-1.5 1.1-2.200A6 6 0 0 0 12 3z"/>',
@@ -19,7 +20,7 @@ export const TABS = ['home', 'camp', 'puz', 'train', 'me'];
 const app = () => $('#app');
 function swap(fn, dir) { const root = document.documentElement; root.dataset.dir = dir; if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return fn(); const t = document.startViewTransition(fn); t.finished.catch(() => {}); t.ready.catch(() => {}); return t.updateCallbackDone; }
 function show(name, params, dir) {
-  return swap(() => { closeSheet(true); cur?.hide?.(); const s = reg[name](params || {}); s.name = name; s.params = params; app().replaceChildren(s.el); s.el.classList.add('scr'); cur = s; s.show?.(); const tab = TABS.includes(name); $('#tabs').classList.toggle('off', !tab); $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.t === name ? 'page' : 'false')); if (params?.scroll) s.el.scrollTop = params.scroll; }, dir);
+  return swap(() => { closeSheet(true); cur?.hide?.(); const s = reg[name](params || {}); s.name = name; s.params = params; app().replaceChildren(s.el); s.el.classList.add('scr'); cur = s; s.show?.(); dispatchEvent(new CustomEvent('magna-ecra', { detail: { name, params } })); const tab = TABS.includes(name); $('#tabs').classList.toggle('off', !tab); $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.t === name ? 'page' : 'false')); if (params?.scroll) s.el.scrollTop = params.scroll; }, dir);
 }
 export function go(name, params) { if (cur) { if (TABS.includes(name)) stack.length = 0; else stack.push([cur.name, { ...cur.params, scroll: cur.el.scrollTop }]); } return show(name, params, TABS.includes(name) ? 'tab' : 'fwd'); }
 export function swapTo(name, params) { return show(name, params, 'fwd'); }

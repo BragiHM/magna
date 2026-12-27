@@ -6,6 +6,14 @@ Xadrez para Android. O jogo corre todo no telemóvel, sem contas. A rede só ser
 - `android/` é a parte nativa e o script de compilação.
 - `tools/` tem os scripts que geraram as peças, os retratos, os puzzles e a calibração.
 
+## Puzzles
+
+Vêm da base de dados aberta do Lichess (CC0). `tools/puzzles_lichess.mjs` escolhe por dificuldade e tema, confirma cada solução com o Stockfish e escreve `app/assets/puzzles.json`.
+
+## Música
+
+Põe os ficheiros (mp3, m4a ou ogg) em `app/assets/musica/` e descreve-os em `lista.json`: `[{ "f": "faixa.mp3", "t": "Título", "onde": ["menu", "batalha"] }]`. Com a lista vazia, a música e o botão das definições não aparecem.
+
 ## Compilar o APK
 
 Ferramentas (Ubuntu): `apt install aapt apksigner zipalign dalvik-exchange openjdk-21-jdk`.
@@ -26,5 +34,5 @@ A chave (`android/magna.jks`) e a senha (`android/chave.senha`) nunca vão para 
 
 ## Licenças
 
-Stockfish 19 e redes Maia Chess: GPL-3.0. chess.js: BSD-2. Nomes de aberturas do lichess: CC0. Peças "Clássico 2D" de Colin M.L. Burnett: GPL-2.0 ou posterior. Letras Marcellus e Hanken Grotesk: OFL.
+Stockfish 19 e redes Maia Chess: GPL-3.0. chess.js: BSD-2. Nomes de aberturas e puzzles do Lichess: CC0. Peças "Clássico 2D" de Colin M.L. Burnett: GPL-2.0 ou posterior. Letras Marcellus e Hanken Grotesk: OFL.
 Para uso pessoal não há nada a fazer. Se um dia quiseres distribuir a app, a GPL obriga a disponibilizar o código fonte.

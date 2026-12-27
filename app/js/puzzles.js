@@ -1,11 +1,15 @@
 // Puzzles: com rating, do dia, rajada, provas da campanha e os teus próprios erros.
 import { Chess } from './vendor/chess.js'; import { S, save, today, touchDay, due, pending, review } from './store.js'; import { Native } from './native.js'; import { play } from './sound.js';
 import { $, $$, el, ic, act, screen, go, swapTo, back, sheet, closeSheet, toast, head } from './ui.js'; import { RANKS, OPP, ACH } from './data.js'; import { Board } from './board.js'; import { load } from './engine.js'; import { ERR } from './coach.js'; import { ptSan, mv, uci, PT, esc } from './san.js';
-export let PZ = []; const ready = load('assets/puzzles.json').then(b => { PZ = JSON.parse(new TextDecoder().decode(b)).map(a => ({ id: a[0], fen: a[1], pre: a[2], sol: a[3].split(' '), r: a[4], th: a[5].split(' ') })); });
+// Cada puzzle começa uma jogada antes: primeiro vês o lance do adversário, depois respondes. A posição só é calculada quando é precisa.
+class Puzzle { constructor([id, f0, m, r, th]) { const M = m.split(' '); this.id = id; this.f0 = f0; this.u0 = M[0]; this.sol = M.slice(1); this.r = r; this.th = th.split(' '); } get pre() { return `${this.f0}|${this.u0}`; } get fen() { const g = new Chess(this.f0); g.move(mv(this.u0)); return g.fen(); } }
+export let PZ = []; const ready = load('assets/puzzles.json').then(b => { PZ = JSON.parse(new TextDecoder().decode(b)).map(a => new Puzzle(a)); });
+// Puzzles novos, escala nova: os primeiros vinte acertam o teu rating mais depressa.
+if (S.puz.base === undefined) { S.puz.base = S.puz.n; S.puz.rating = Math.max(600, Math.min(1200, S.puz.rating)); S.puz.seen = {}; save(); }
 const asPuzzle = m => ({ id: m.id, fen: m.fen, sol: [m.best], r: 0, th: [], mis: m });
 // Tema de treino para o tipo de erro mais comum nas últimas 20 partidas.
 export function weakTheme() { const t = {}; for (const g of S.games.filter(g => g.x).slice(0, 20)) for (const k in g.x.e) if (ERR[k]?.[2]) t[k] = (t[k] || 0) + g.x.e[k]; const k = Object.keys(t).sort((a, b) => t[b] - t[a])[0]; return k && t[k] >= 2 ? ERR[k][2] : null; }
-export const THEMES = { mate1: 'Mate em 1', mate2: 'Mate em 2', mate3: 'Mate em 3', fork: 'Garfo', hanging: 'Peça à solta', advantage: 'Ganho de material', defense: 'Defesa', promotion: 'Promoção', endgame: 'Final' };
+export const THEMES = { mate1: 'Mate em 1', mate2: 'Mate em 2', mate3: 'Mate em 3', fork: 'Garfo', hanging: 'Peça à solta', advantage: 'Ganho de material', pin: 'Cravada', skewer: 'Espeto', discovered: 'Ataque à descoberta', backrank: 'Mate do corredor', trapped: 'Peça encurralada', deflection: 'Desvio', sacrifice: 'Sacrifício', defense: 'Defesa', promotion: 'Promoção', endgame: 'Final' };
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const pickNear = (list, r, seen = {}) => { const a = list.map(p => [p, Math.abs(p.r - r) + (seen[p.id] ? 2000 : 0) + Math.random() * 90]).sort((x, y) => x[1] - y[1]); return a[0]?.[0]; };
 export const ach = id => { if (S.ach[id]) return; S.ach[id] = Date.now(); const a = ACH.find(x => x[0] === id); save(); toast(`<b>${a[1]}</b> ${a[2]}`, { cls: 'gold', ms: 4200 }); };
@@ -14,7 +18,8 @@ screen('puz', () => {
   const p = S.puz, mis = pending().length, now = due().length;
   const root = el(`<section class="puz"><header class="top nb"><h1>Puzzles</h1></header><div class="pad"><div class="rat"><b>${p.rating}</b><span>${p.n ? `${p.ok} resolvidos em ${p.n}` : 'O teu rating de puzzles'}</span></div>
     <button class="wood big" data-a="g" data-v="rated"><span><b>Resolver</b><small>Ao teu nível, um de cada vez</small></span>${ic('next')}</button>
-    <div class="lst cards"><button data-a="g" data-v="daily">${ic('star')}<span><b>Puzzle do dia</b><small>${p.daily === today() ? 'Já resolveste o de hoje' : 'Um novo todos os dias'}</small></span></button>
+    <div class="lst cards"><button data-a="g" data-v="dia">${ic('sun')}<span><b>Treino do dia</b><small>${S.dia.d === today() && (S.dia.done || S.dia.i >= S.dia.q.length) ? 'Feito. Amanhã há mais' : 'Seis posições: os teus erros e o teu ponto fraco'}</small></span></button>
+      <button data-a="g" data-v="daily">${ic('star')}<span><b>Puzzle do dia</b><small>${p.daily === today() ? 'Já resolveste o de hoje' : 'Um novo todos os dias'}</small></span></button>
       <button data-a="g" data-v="storm">${ic('bolt')}<span><b>Rajada</b><small>Três minutos, cada vez mais difícil. Recorde: ${p.storm}</small></span></button>
       <button data-a="g" data-v="mine" ${mis ? '' : 'disabled'}>${ic('eye')}<span><b>Os teus erros</b><small>${mis ? `${now ? `${now} para rever hoje` : 'Nada para rever hoje'} · ${mis} por aprender` : 'Joga partidas e eu guardo aqui o que falhaste'}</small></span></button></div>
     <h3>Por tema</h3><div class="chips wrap">${Object.entries(THEMES).map(([k, v]) => `<button data-a="th" data-v="${k}">${v}</button>`).join('')}</div></div></section>`);
@@ -32,7 +37,7 @@ screen('puzzle', prm => {
     if (mode === 'mine') { const m = [...due(), ...pending().sort((a, b) => a.due - b.due)].find(m => !queue.includes(m.id)); if (!m) return null; queue.push(m.id); return asPuzzle(m); }
     if (dia) { const [k, id] = S.dia.q[S.dia.i]; if (k === 'm') { const m = S.mistakes.find(m => m.id === id); if (m) return asPuzzle(m); } return PZ.find(p => p.id === id) || pickNear(PZ, S.puz.rating, S.puz.seen); }
     if (mode === 'theme') return pickNear(PZ.filter(p => p.th.includes(prm.theme)), S.puz.rating, S.puz.seen);
-    if (storm) { const p = pickNear(PZ.filter(p => !queue.includes(p.id)), 550 + n * 45, {}); queue.push(p.id); return p; }
+    if (storm) { const p = pickNear(PZ.filter(p => p.sol.length < 4 && !queue.includes(p.id)), 500 + n * 45, {}); queue.push(p.id); return p; }
     if (trial) { const pool = PZ.filter(p => (trial.theme === 'hard' ? p.r >= 1350 && p.sol.length > 1 : p.th.includes(trial.theme)) && !queue.includes(p.id)), p = pickNear(pool, { casual: 750, clube: 1000, mestre: 1300 }[S.camp.diff] + n * 60 + (trial.theme === 'hard' ? 500 : 0), S.puz.seen); queue.push(p.id); return p; }
     return pickNear(PZ, S.puz.rating, S.puz.seen);
   }
@@ -58,7 +63,7 @@ screen('puzzle', prm => {
   }
   // Regista o resultado desta posição, uma só vez: revisão espaçada e marcas do treino.
   function note(ok) { if (noted) return; noted = true; if (P.mis) review(P.mis, !!ok); if (dia) { S.dia.res[S.dia.i] = ok; S.dia.ok += ok; save(); info(); } }
-  function rate(ok) { note(ok); if (P.mis) return touchDay(); if (storm) return; S.puz.n++; S.puz.seen[P.id] = 1; const ex = 1 / (1 + 10 ** ((P.r - S.puz.rating) / 400)), d = Math.round((S.puz.n < 20 ? 40 : 20) * (ok - ex)); if (mode !== 'trial') { S.puz.rating = Math.max(300, S.puz.rating + d); U.textContent = (d >= 0 ? '+' : '−') + Math.abs(d); } if (ok) S.puz.ok++; S.puz.streak = ok ? S.puz.streak + 1 : 0; S.puz.best = Math.max(S.puz.best, S.puz.streak); touchDay(); save(); if (S.puz.ok >= 50) ach('p50'); if (S.puz.ok >= 250) ach('p250'); info(); }
+  function rate(ok) { note(ok); if (P.mis) return touchDay(); if (storm) return; S.puz.n++; S.puz.seen[P.id] = 1; const ex = 1 / (1 + 10 ** ((P.r - S.puz.rating) / 400)), d = Math.round((S.puz.n - S.puz.base <= 20 ? 48 : 20) * (ok - ex)); if (mode !== 'trial') { S.puz.rating = Math.max(300, S.puz.rating + d); U.textContent = (d >= 0 ? '+' : '−') + Math.abs(d); } if (ok) S.puz.ok++; S.puz.streak = ok ? S.puz.streak + 1 : 0; S.puz.best = Math.max(S.puz.best, S.puz.streak); touchDay(); save(); if (S.puz.ok >= 50) ach('p50'); if (S.puz.ok >= 250) ach('p250'); info(); }
   function solved(sq) {
     lock = true; n++; if (storm) { okN++; info(); play('ok', .7); board.mark('good', [sq]); setTimeout(() => !gone && begin(), 260); return; }
     if (!bad && !used) rate(1); play('ok'); Native.haptic('win'); board.mark('good', [sq]); root.classList.add('ok'); T.textContent = bad || used ? 'Resolvido com ajuda' : ['Exato', 'Muito bem', 'Isso mesmo', 'Limpo'][Math.random() * 4 | 0]; X.textContent = P.th.map(t => THEMES[t]).filter(Boolean).join(' · ') + (P.r ? `${P.th.length ? ' · ' : ''}dificuldade ${P.r}` : '');

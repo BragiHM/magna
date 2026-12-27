@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
                 } finally { in.close(); }
             } catch (IOException e) { return ""; }
         }
-        @JavascriptInterface public String version() { return up != null ? up.name() : "1.2"; }
+        @JavascriptInterface public String version() { return up != null ? up.name() : "1.3"; }
         @JavascriptInterface public void booted() { if (up != null) up.booted(); runOnUiThread(new Runnable() { @Override public void run() { checkUpdates(false); } }); }
         @JavascriptInterface public void checkUpdate() { runOnUiThread(new Runnable() { @Override public void run() { checkUpdates(true); } }); }
         @JavascriptInterface public void applyUpdate() { runOnUiThread(new Runnable() { @Override public void run() { if (up != null && up.apply()) { loaded = false; web.loadUrl(START); } } }); }

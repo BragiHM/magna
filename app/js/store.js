@@ -6,7 +6,7 @@ const DEF = {
   camp: { diff: 'casual', stars: {}, trials: {} }, puz: { rating: 900, n: 0, ok: 0, streak: 0, best: 0, storm: 0, seen: {}, daily: '' },
   mistakes: [], ach: {}, end: {}, lines: {}, coord: 0, wins: 0,
   run: null, runs: { n: 0, best: 0, won: 0 }, esc: 0, lend: {}, dia: { d: '', q: [], i: 0, ok: 0, res: [], done: false }, dias: 0,
-  set: { board: 'nogueira', pieces: 'ivory', sound: true, haptic: true, coach: true, evalbar: false, coords: true, dots: true, autoQueen: false, talk: true, unlockAll: false, zen: false },
+  set: { board: 'nogueira', pieces: 'ivory', sound: true, music: true, haptic: true, coach: true, evalbar: false, coords: true, dots: true, autoQueen: false, talk: true, unlockAll: false, zen: false },
   last: { opp: 'espelho', elo: 800, color: 'w', tc: 0, mode: 'bot' },
 };
 const merge = (d, s) => { if (typeof d !== 'object' || !d || Array.isArray(d)) return s === undefined ? d : s; const o = { ...d }; for (const k in s || {}) o[k] = k in d && d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) ? merge(d[k], s[k]) : s[k]; return o; };

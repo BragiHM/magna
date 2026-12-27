@@ -1,0 +1,54 @@
+// O momento que decidiu: no fim da partida, o lance onde tudo mudou. Voltas a esse ponto e tentas outra vez.
+import { Chess } from './vendor/chess.js'; import { S, save, review, touchDay } from './store.js'; import { Native } from './native.js'; import { play } from './sound.js';
+import { $, el, ic, act, screen, swapTo, closeSheet, head } from './ui.js'; import { OPP } from './data.js'; import { Board } from './board.js'; import { ana, bootEngines } from './engine.js';
+import { toEval, finalEval, explain, hintText, line } from './coach.js'; import { ptSan, mv, uci, pct, esc } from './san.js';
+const P = x => Math.max(1, Math.min(99, pct(x))), no = i => Math.floor(i / 2) + 1;
+// rec: registo da partida; evs: avaliação de cada posição. erro: o teu lance mais caro. golpe: o erro dele que tu castigaste (só se ganhaste).
+export function decisive(rec, evs) {
+  const g = new Chess(rec.fen), me = rec.color, off = g.turn() === 'b' ? 1 : 0, hv = rec.m.split(' ').filter(Boolean).map(u => g.move(mv(u))), p = i => me === 'w' ? evs[i].w : 1 - evs[i].w, ok = i => evs[i]?.fen !== undefined, won = (rec.r === 1) === (me === 'w') && rec.r !== .5; let bad = null, hit = null;
+  hv.forEach((m, i) => {
+    if (m.color !== me || !ok(i) || !ok(i + 1)) return; const a = p(i), b = p(i + 1), d = a - b, base = { i, n: no(i + off), before: i ? hv[i - 1].before : null, prev: i ? uci(hv[i - 1]) : null, fen: m.before, played: uci(m), san: m.san, e0: evs[i], e1: evs[i + 1] };
+    if (d >= .12 && evs[i].best && evs[i].best !== base.played) { let top = 0; for (let k = i + 2; k <= hv.length; k++) if (ok(k)) top = Math.max(top, p(k)); const w = d * (top > (a + b) / 2 ? .6 : 1); if (!bad || w > bad.w) bad = { ...base, kind: 'erro', w, from: a, to: b }; } // vale menos se depois recuperaste
+    if (won && i && ok(i - 1)) { const g0 = p(i - 1), up = b - g0; if (a - g0 >= .2 && d < .03 && b >= .6 && (!hit || up > hit.w)) hit = { ...base, kind: 'golpe', w: up, from: g0, to: b, foe: ptSan(hv[i - 1].san) }; }
+  });
+  const end = ok(hv.length) ? p(hv.length) : 0; if (rec.why === 'Desistência' && !won && rec.r !== .5 && hv.length >= 10 && end >= .45) return { kind: 'texto', t: `Desististe quando ainda tinhas ${P(end)}% de hipóteses. Da próxima, joga mais um bocado.` };
+  if (hit || bad) return hit || bad; if (hv.length < 10) return null; const low = Math.min(...hv.map((_, i) => ok(i) ? p(i) : 1));
+  return { kind: 'texto', t: won ? low > .42 ? 'Nunca estiveste em perigo. Ganhaste lance a lance.' : 'Não houve um golpe só: ganhaste aos poucos.' : rec.r === .5 ? 'Nenhum lance teu mudou o rumo da partida.' : rec.why === 'Tempo esgotado' ? 'Não foi um lance, foi o relógio.' : 'Nenhum lance teu deitou tudo a perder. Foi escorregando aos poucos.' };
+}
+export const momHTML = '<div class="mom wait"><span>A procurar o momento que decidiu…</span></div>';
+// Preenche o cartão na folha de resultado, quando a análise acabar. opt: { label, next, leave }.
+export function momCard(s, rec, evs, accP, opt) {
+  accP.then(a => {
+    const box = $('.mom', s); if (!box || !s.isConnected) return; const d = a && decisive(rec, evs); if (!d) return box.remove();
+    if (d.kind === 'texto') { box.className = 'mom txt'; box.innerHTML = `<span>${d.t}</span>`; return; }
+    const b = el(`<button class="mom ${d.kind}"><div class="mb"></div><span><small>${d.kind === 'golpe' ? 'O golpe que decidiu' : 'O momento que decidiu'}</small><b>Lance ${d.n}: ${ptSan(d.san)}</b><em>${d.kind === 'golpe' ? `De ${P(d.from)}% para ${P(d.to)}%. Vê outra vez` : `De ${P(d.from)}% para ${P(d.to)}%. Tenta outra vez`}</em></span>${ic('next')}</button>`); box.replaceWith(b);
+    const bd = new Board($('.mb', b), {}); bd.locked = true; bd.co.remove(); bd.setFlip(rec.color === 'b'); bd.sync(d.fen, { dur: 0, last: [d.played.slice(0, 2), d.played.slice(2, 4)] });
+    b.onclick = () => { Native.haptic('tick'); closeSheet(true); swapTo('momento', { d, game: rec, evs, ...opt }); };
+  }).catch(e => { console.error('momento', e); $('.mom', s)?.remove(); });
+}
+screen('momento', ({ d, game: R, evs, label, next, leave }) => {
+  const me = R.color, foe = OPP[R.opp].name, pv = x => me === 'w' ? x.w : 1 - x.w, hits = d.kind === 'golpe', m0 = S.mistakes.find(m => m.fen === d.fen); let gone = false, lock = true, clean = true, hintN = 0, tok = {}, then = null; const wait = ms => new Promise(r => setTimeout(r, ms));
+  const root = el(`<section class="pz lenda momento">${head(hits ? 'Golpe decisivo' : 'Momento decisivo', `<b class="inf">Lance ${d.n}</b>`)}<div class="bw"><div class="b"></div></div><div class="ex"><div class="eh"><b></b><span></span></div><p></p></div><nav class="bar two2"><button data-a="hint">${ic('hint')}<span>Dica</span></button><button data-a="sol">${ic('eye')}<span>Solução</span></button><button data-a="rev" hidden>${ic('chart')}<span>Rever</span></button><button data-a="nx" class="wd" hidden>${ic('next')}<span></span></button></nav></section>`), T = $('.eh b', root), U = $('.eh span', root), X = $('.ex p', root), at = u => [u.slice(0, 2), u.slice(2, 4)];
+  const g = () => new Chess(d.fen), lastOf = d.prev ? at(d.prev) : null, btn = (a, v) => { $(`[data-a=${a}]`, root).hidden = !v; }, asking = on => { btn('hint', on); btn('sol', on); btn('rev', false); btn('nx', false); };
+  const board = new Board($('.b', root), { mine: sq => !lock && g().get(sq)?.color === me, targets: sq => g().moves({ square: sq, verbose: true }).map(m => ({ to: m.to, capture: !!m.captured })), move: (f, t, dr) => { const c = g().moves({ square: f, verbose: true }).filter(m => m.to === t), m = c.find(m => uci(m) === d.e0.best) || c.find(m => m.promotion === 'q') || c[0]; if (!m) return false; attempt(m, dr ? t : null); return true; } }); board.setFlip(me === 'b');
+  const chk = fen => { const h = new Chess(fen); board.mark('check', h.inCheck() ? h.findPiece({ type: 'k', color: h.turn() })[0] : null); }, snd = m => { play(m.captured ? 'capture' : m.san.startsWith('O-O') ? 'castle' : 'move'); Native.haptic(m.captured ? 'capture' : 'move'); };
+  const put = (m, noAnim) => { board.arrows([]); board.marks.hint = board.marks.good = board.marks.bad = null; board.sync(m.after, { last: [m.from, m.to], noAnim, burst: !!m.captured, dur: 240 }); snd(m); chk(m.after); };
+  function ask(first) { lock = false; root.classList.remove('ok', 'no'); board.arrows([]); board.marks = {}; board.sync(d.fen, { last: lastOf, dur: first ? 0 : 200 }); chk(d.fen); T.textContent = 'O que jogas agora?'; U.textContent = ''; X.textContent = `Na partida jogaste ${ptSan(d.san)} e as tuas hipóteses caíram de ${P(d.from)}% para ${P(d.to)}%. Havia melhor.`; asking(true); }
+  async function attempt(m, noAnim) {
+    lock = true; put(m, noAnim); const u = uci(m), h = new Chess(m.after); if (u === d.e0.best || h.isCheckmate()) return solved(m, true); asking(false); btn('hint', false); btn('sol', false); T.textContent = 'A verificar…'; X.textContent = '';
+    let e = u === d.played ? d.e1 : null; if (!e) { if (h.isGameOver()) e = finalEval(h); else { await bootEngines(); const l = await ana.analyse(m.after, { depth: 14, nodes: 220000 }, tok); if (gone || !l) return; e = toEval(l, h.turn()); } }
+    if (pv(d.e0) - pv(e) < .05) return solved(m, false, e); clean = false; play('bad', .8); Native.haptic('bad'); root.classList.add('no'); board.mark('bad', [m.to]); T.textContent = u === d.played ? 'Foi isso que jogaste' : 'Também não chega';
+    const why = explain(d.fen, u, { ...d.e0, best: null, mate: undefined }, e).trim(); X.textContent = `${why || (e.pv?.[0] ? `Não cai nada já, mas ele responde ${line(m.after, e.pv, 1)} e fica melhor.` : '')} Ficavas com ${P(pv(e))}%.`; if (e.pv?.[0]) { await wait(850); if (gone) return; const r = h.move(mv(e.pv[0])); put(r); }
+    $('[data-a=nx] span', root).textContent = 'Tentar outra vez'; then = () => ask(); btn('nx', true);
+  }
+  async function solved(m, best, e) {
+    lock = true; asking(false); btn('hint', false); btn('sol', false); if (m0) review(m0, clean); touchDay(); save(); root.classList.remove('no'); root.classList.add('ok'); board.mark('good', [m.to]); play('ok'); Native.haptic('win'); const b = g().move(mv(d.e0.best)), mal = explain(d.fen, d.played, { ...d.e0, best: null, mate: undefined }, d.e1).trim(), why = explain(d.fen, d.e0.best, d.e0, { pv: [], w: d.e0.w }).replace('É o que o motor jogaria. ', '') + (mal ? ` O teu ${ptSan(d.san)} ${mal[0].toLowerCase()}${mal.slice(1)}` : '');
+    T.textContent = clean ? 'Era isto' : best ? `Era ${ptSan(m.san)}` : 'Assim serve'; U.textContent = `${P(best ? pv(d.e0) : pv(e))}% em vez de ${P(d.to)}%`; X.textContent = best ? why : `${ptSan(m.san)} também segura a posição. O mais forte era ${ptSan(b.san)}. ${why}`;
+    if (best && d.e0.pv?.length > 1) { await wait(1300); const h = new Chess(m.after); for (const u of d.e0.pv.slice(1, 4)) { if (gone) return; try { put(h.move(mv(u))); } catch { break; } await wait(900); } } finish();
+  }
+  function finish() { if (gone) return; $('[data-a=nx] span', root).textContent = label; then = next; btn('rev', true); btn('nx', true); }
+  // Golpe: volta a ver o erro dele e a tua resposta.
+  async function replay() { const h = new Chess(d.before); board.sync(d.before, { dur: 0, last: null }); chk(d.before); T.textContent = `${d.n}.º lance`; U.textContent = `${P(d.from)}%`; X.textContent = `${d.from < .35 ? 'Estavas pior.' : d.from > .65 ? 'Já estavas melhor.' : 'Estava tudo em aberto.'} ${foe} jogou ${d.foe}…`; await wait(900); if (gone) return; put(h.move(mv(d.prev))); await wait(1700); if (gone) return; const m = h.move(mv(d.played)); put(m); board.mark('good', [m.to]); root.classList.add('ok'); play('ok', .8); T.textContent = `E tu viste ${ptSan(m.san)}`; U.textContent = `${P(d.to)}%`; const w = explain(d.fen, d.played, { ...d.e0, best: d.played, pv: [d.played, ...(d.e1.pv || [])] }, { ...d.e1, mate: undefined }); X.textContent = w.replace('É o que o motor jogaria. Ideia:', 'E a seguir:'); await wait(700); finish(); }
+  act(root, { back: () => leave(), nx: () => then?.(), rev: () => swapTo('review', { game: R, evs }), hint: () => { if (lock) return; clean = false; hintN++; X.textContent = hintText(d.fen, d.e0); if (hintN > 1) board.mark('hint', [d.e0.best.slice(0, 2)]); }, sol: () => { if (lock) return; clean = false; const m = g().move(mv(d.e0.best)); put(m); solved(m, true); } });
+  return { el: root, back: () => leave(), hide: () => { gone = true; tok.cancel = true; tok.stop?.(); }, show: async () => { bootEngines(); asking(false); btn('hint', false); btn('sol', false); if (hits) return replay(); if (!d.prev) return ask(true); board.sync(d.before, { dur: 0, last: null }); chk(d.before); const m = new Chess(d.before).move(mv(d.prev)); T.textContent = `${d.n}.º lance`; X.textContent = `${foe} acabou de jogar ${ptSan(m.san)}.`; await wait(650); if (gone) return; put(m); await wait(750); if (!gone) ask(); } };
+});

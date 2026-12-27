@@ -1,7 +1,7 @@
 // Expedição (batalhas com um exército que cresce) e Escada da Máquina (Stockfish com vantagem para ti).
 import { S, save } from './store.js'; import { Native } from './native.js'; import { play } from './sound.js';
 import { $, $$, el, ic, act, screen, go, swapTo, leaveTo, back, sheet, closeSheet, toast, ask, head } from './ui.js';
-import { OPP } from './data.js'; import { Board } from './board.js'; import { onEnd } from './game.js'; import { ach } from './puzzles.js'; import { esc } from './san.js';
+import { OPP } from './data.js'; import { Board } from './board.js'; import { onEnd } from './game.js'; import { momCard, momHTML } from './momento.js'; import { ach } from './puzzles.js'; import { esc } from './san.js';
 import { RUNGS, rungFen, STAGES, CARDS, PICKS, newRun, offer, take, battle, survive, worth } from './exercito.js';
 const pc = (t, c = 'w') => `<i class="pcI" style="background-image:url(assets/pieces/${S.set.pieces}/${c}${t}.webp)"></i>`;
 const row = (a, c) => [...'qrbnp'].filter(k => a[k]).map(k => `<span>${pc(k, c)}${a[k] > 1 ? `<em>${a[k]}</em>` : ''}</span>`).join('');
@@ -35,7 +35,7 @@ screen('expedicao', prm => {
 });
 function close(won) { const R = S.run, n = R.n, rec = n > S.runs.best; S.runs.n++; S.runs.best = Math.max(S.runs.best, n); if (won) S.runs.won++; S.run = null; if (S.live?.cfg.mode === 'expedicao') S.live = null; save(); return { n, won, rec: rec && n > 0 }; }
 async function quit() { if (await ask('Desistir desta expedição?', 'O exército e as cartas perdem-se. A tua melhor marca fica.', 'Desistir', 'Continuar')) { const fim = { ...close(false), quit: true }; swapTo('expedicao', { fim }); } }
-onEnd.expedicao = ({ score, f, fen, promoted, rec, evs }) => {
+onEnd.expedicao = ({ score, f, fen, promoted, rec, evs, accP }) => {
   const R = S.run; if (!R) return leaveTo('expedicao'); let title, text, btn = 'Continuar', fim = null; const count = {}; for (const c of fen.split(' ')[0]) if ('NBRQ'.includes(c)) count[c.toLowerCase()] = (count[c.toLowerCase()] || 0) + 1;
   if (score === 1) {
     const lost = {}; for (const k of 'nbrq') lost[k] = Math.max(0, (R.army[k] || 0) - (count[k] || 0)); const down = Object.values(lost).reduce((a, b) => a + b, 0);
@@ -44,8 +44,8 @@ onEnd.expedicao = ({ score, f, fen, promoted, rec, evs }) => {
   } else if (score === .5) { title = 'Empate'; text = 'Ninguém cede. A batalha repete-se com o mesmo exército.'; btn = 'Repetir'; }
   else if (R.rel.vida) { R.rel.vida--; title = 'Caíste, mas não acabou'; text = `Gastaste uma segunda vida.${R.rel.vida ? ' Ainda tens outra.' : ''} Repetes esta batalha com o mesmo exército.`; btn = 'Voltar ao campo'; }
   else { fim = close(false); title = 'Derrota'; text = 'O teu exército caiu.'; }
-  save(); const s = sheet(`<div class="res ${score === 1 ? 'win' : score === 0 ? 'lose' : ''}"><h2>${title}</h2><p>${text}</p><p class="mut">${f.why}</p><div class="row"><button class="btn ghost" data-a="rev">${ic('chart')} Rever</button><button class="btn" data-a="ok">${btn}</button></div></div>`, { lock: true });
-  act(s, { ok: () => { closeSheet(true); leaveTo('expedicao', fim ? { fim } : {}); }, rev: () => { closeSheet(true); swapTo('review', { game: rec, evs }); } });
+  save(); const s = sheet(`<div class="res ${score === 1 ? 'win' : score === 0 ? 'lose' : ''}"><h2>${title}</h2><p>${text}</p><p class="mut">${f.why}</p>${momHTML}<div class="row"><button class="btn ghost" data-a="rev">${ic('chart')} Rever</button><button class="btn" data-a="ok">${btn}</button></div></div>`, { lock: true }), ok = () => { closeSheet(true); leaveTo('expedicao', fim ? { fim } : {}); };
+  momCard(s, rec, evs, accP, { label: btn, next: ok, leave: ok }); act(s, { ok, rev: () => { closeSheet(true); swapTo('review', { game: rec, evs }); } });
 };
 
 /* ---------- escada da máquina ---------- */
@@ -56,8 +56,9 @@ screen('escada', prm => {
     const s = sheet(`<h2>${i + 1}.º degrau</h2><p class="mut">A Máquina joga com: ${RUNGS[i][0].toLowerCase()}${i < 3 ? ', sem torres nem dama' : ''}.</p><div class="pv2"><div class="pb"></div></div><p class="tip">${['Troca peças sempre que puderes: quanto menos houver, mais pesa a tua vantagem.', 'Desenvolve com calma e não deixes peças soltas. É a única coisa que ela precisa.', 'Troca as damas dela por nada: ela não tem. Usa a tua para ameaçar duas coisas ao mesmo tempo.', 'Uma torre a mais só conta com colunas abertas. Abre uma e entra.', 'Cuidado com garfos de cavalo. É assim que ela recupera material.', 'Aqui já é a sério. Procura trocas e um final simples.', 'Uma torre a mais contra a perfeição. Joga seco.', 'Partida normal contra a Máquina. Se ganhares, tira uma fotografia.'][i]}</p><button class="wood big" data-a="go"><span><b>Desafiar</b></span>${ic('next')}</button>`, { cls: 'tall' });
     const bd = new Board($('.pb', s), {}); bd.locked = true; bd.setFlip(false); bd.sync(rungFen(i), { dur: 0 }); act(s, { go: () => begin({ mode: 'escada', opp: 'maquina', rung: i, color: 'w', tc: null, fen: rungFen(i), helps: { undo: 3, hint: 3 } }) }); } }), show: () => { const n = $('.rg.now', root); if (n && !prm.scroll) root.scrollTop = n.offsetTop - root.clientHeight * .45; } };
 });
-onEnd.escada = ({ score, f, cfg, moves, rec, evs }) => {
+onEnd.escada = ({ score, f, cfg, moves, rec, evs, accP }) => {
   const up = score === 1 && cfg.rung === S.esc; if (up) { S.esc++; if (S.esc >= 3) ach('esc3'); if (S.esc >= 6) ach('esc6'); save(); } const last = S.esc >= RUNGS.length;
-  const s = sheet(`<div class="res ${score === 1 ? 'win' : score === 0 ? 'lose' : ''}"><h2>${score === 1 ? 'Subiste' : score === .5 ? 'Empate' : 'A Máquina ganhou'}</h2><p>${score === 1 ? last ? 'Venceste a Máquina de igual para igual. Não há mais degraus.' : up ? `Próximo degrau: ${RUNGS[S.esc][0].toLowerCase()}.` : 'Já tinhas este degrau, mas soube bem.' : score === .5 ? 'Contra ela, meio ponto já é alguma coisa. Para subir precisas de ganhar.' : `Aguentaste ${moves} ${moves === 1 ? 'lance' : 'lances'}. Vê onde se perdeu a vantagem e tenta outra vez.`}</p><p class="mut">${f.why}</p><div class="row"><button class="btn ghost" data-a="rev">${ic('chart')} Rever</button><button class="btn" data-a="${score === 1 ? 'ok' : 'again'}">${score === 1 ? 'Continuar' : 'Outra vez'}</button></div><button class="lnk" data-a="ok">Sair</button></div>`, { lock: true });
-  act(s, { ok: () => { closeSheet(true); leaveTo('escada'); }, again: () => { closeSheet(true); swapTo('game', { cfg }); }, rev: () => { closeSheet(true); swapTo('review', { game: rec, evs }); } });
+  const s = sheet(`<div class="res ${score === 1 ? 'win' : score === 0 ? 'lose' : ''}"><h2>${score === 1 ? 'Subiste' : score === .5 ? 'Empate' : 'A Máquina ganhou'}</h2><p>${score === 1 ? last ? 'Venceste a Máquina de igual para igual. Não há mais degraus.' : up ? `Próximo degrau: ${RUNGS[S.esc][0].toLowerCase()}.` : 'Já tinhas este degrau, mas soube bem.' : score === .5 ? 'Contra ela, meio ponto já é alguma coisa. Para subir precisas de ganhar.' : `Aguentaste ${moves} ${moves === 1 ? 'lance' : 'lances'}. Vê onde se perdeu a vantagem e tenta outra vez.`}</p><p class="mut">${f.why}</p>${momHTML}<div class="row"><button class="btn ghost" data-a="rev">${ic('chart')} Rever</button><button class="btn" data-a="${score === 1 ? 'ok' : 'again'}">${score === 1 ? 'Continuar' : 'Outra vez'}</button></div><button class="lnk" data-a="ok">Sair</button></div>`, { lock: true });
+  const ok = () => { closeSheet(true); leaveTo('escada'); }, again = () => { closeSheet(true); swapTo('game', { cfg }); }; momCard(s, rec, evs, accP, score === 1 ? { label: 'Continuar', next: ok, leave: ok } : { label: 'Outra vez', next: again, leave: ok });
+  act(s, { ok, again, rev: () => { closeSheet(true); swapTo('review', { game: rec, evs }); } });
 };
