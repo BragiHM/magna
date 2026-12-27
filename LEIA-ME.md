@@ -6,6 +6,16 @@ Xadrez para Android. O jogo corre todo no telemóvel, sem contas. A rede só ser
 - `android/` é a parte nativa e o script de compilação.
 - `tools/` tem os scripts que geraram as peças, os retratos, os puzzles e a calibração.
 
+## Arte
+
+Peças, tabuleiros e cenas são modelados e renderizados por código, com o módulo `bpy` do Blender (`pip install bpy numpy scipy pillow`).
+
+- `tools/formas.py` tem a geometria das peças e `tools/mundos.py` os 18 conjuntos em 3D: `mundos.py <saída> <conjuntos> <peças> <lado> <amostras>`.
+- `tools/desenhadas.py` faz os conjuntos em pixel, giz e papel. `tools/tabuleiros.py` faz os tabuleiros e `tools/cenas.py` a cena de cada adversário.
+- `tools/mundos_app.py app/assets <pastas>` junta tudo na app: uma folha por conjunto, um ficheiro por tabuleiro e dois por cena.
+
+`app/js/mundos.js` diz que mundo tem cada adversário e o que é preciso fazer para ganhar cada coisa. `app/js/efeitos.js` tem as partículas e `app/js/sound.js` os sons, todos sintetizados.
+
 ## Puzzles
 
 Vêm da base de dados aberta do Lichess (CC0). `tools/puzzles_lichess.mjs` escolhe por dificuldade e tema, confirma cada solução com o Stockfish e escreve `app/assets/puzzles.json`.

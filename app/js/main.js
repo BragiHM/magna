@@ -1,4 +1,4 @@
-import './screens.js'; import './game.js'; import './review.js'; import './puzzles.js'; import './training.js'; import './modos.js'; import './lendas.js'; import './raiox.js'; import './musica.js';
+import './screens.js'; import './game.js'; import './review.js'; import './puzzles.js'; import './training.js'; import './modos.js'; import './lendas.js'; import './raiox.js'; import './musica.js'; import './colecao.js';
 import { $, $$, go, ic, toast, TABS } from './ui.js'; import { Native } from './native.js'; import { bootEngines } from './engine.js'; import { S, save } from './store.js'; import { esc } from './san.js';
 const names = { home: 'Início', camp: 'Campanha', puz: 'Puzzles', train: 'Treino', me: 'Perfil' };
 $('#tabs').innerHTML = TABS.map(t => `<button data-t="${t}">${ic(t)}<span>${names[t]}</span></button>`).join('');

@@ -28,7 +28,9 @@ export function back() { const p = stack.pop(); return p ? show(...p, 'back') : 
 // Volta a um ecrã de modo sem o deixar repetido no histórico.
 export function leaveTo(name, params = {}) { while (stack.length && stack.at(-1)[0] === name) stack.pop(); return show(name, params, 'back'); }
 export function reset(...names) { stack.length = 0; names.forEach(n => stack.push(n)); }
-export function handleBack() { if (sheetEl) { if (sheetEl.dataset.lock !== '1') closeSheet(); return true; } if (cur?.back) { cur.back(); return true; } if (stack.length) { back(); return true; } if (cur?.name !== 'home') { show('home', {}, 'back'); return true; } return false; }
+// Camadas por cima de tudo (a revelação) tratam primeiro do botão voltar.
+export const camadas = [];
+export function handleBack() { if (camadas.length) { camadas.at(-1)(); return true; } if (sheetEl) { if (sheetEl.dataset.lock !== '1') closeSheet(); return true; } if (cur?.back) { cur.back(); return true; } if (stack.length) { back(); return true; } if (cur?.name !== 'home') { show('home', {}, 'back'); return true; } return false; }
 globalThis.__back = () => handleBack();
 
 let sheetEl = null, onClose = null;

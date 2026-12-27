@@ -80,9 +80,6 @@ export const CAMP_ELO = { casual: [300, 380, 470, 560, 660, 760, 870, 980, 1090,
 export const DIFF = { casual: 'Casual', clube: 'Clube', mestre: 'Mestre' };
 export const oppIndex = id => RANKS.flatMap(r => r.opp.map(o => o[0])).indexOf(id);
 
-export const BOARDS = { nogueira: 'Nogueira', preto: 'Preto mate', torneio: 'Torneio', ardosia: 'Ardósia', marmore: 'Mármore', obsidiana: 'Obsidiana' };
-export const PIECES = { ivory: 'Marfim e carvão', flat: 'Clássico 2D', wood: 'Buxo e ébano', metal: 'Prata e bronze', jade: 'Jade' };
-export const FREE = { board: ['nogueira', 'preto', 'torneio'], pieces: ['ivory', 'flat'] };
 
 export const ACH = [
   ['first', 'Primeiro passo', 'Ganha a tua primeira partida'], ['mate20', 'Relâmpago', 'Dá mate em 20 lances ou menos'], ['promo', 'Sic parvis magna', 'Promove um peão numa vitória'],
