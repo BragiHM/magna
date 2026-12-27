@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="continuar" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/s_go"><intent android:action="android.intent.action.VIEW" android:targetPackage="pt.magna.xadrez" android:targetClass="pt.magna.xadrez.MainActivity"><extra android:name="go" android:value="continuar"/></intent></shortcut>
+  <shortcut android:shortcutId="jogar" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/s_play"><intent android:action="android.intent.action.VIEW" android:targetPackage="pt.magna.xadrez" android:targetClass="pt.magna.xadrez.MainActivity"><extra android:name="go" android:value="jogar"/></intent></shortcut>
+  <shortcut android:shortcutId="puzzle" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/s_puz"><intent android:action="android.intent.action.VIEW" android:targetPackage="pt.magna.xadrez" android:targetClass="pt.magna.xadrez.MainActivity"><extra android:name="go" android:value="puzzle"/></intent></shortcut>
+</shortcuts>

@@ -1,0 +1,6 @@
+android/magna.jks
+android/chave.senha
+android/build/
+entrega/
+__pycache__/
+*.pem
